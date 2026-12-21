@@ -1,0 +1,7 @@
+{
+  "name": "melio",
+  "description": "MeLio: structured empirical AI/ML research & engineering workflow with anti-amnesia memory, controlled debugging, and eval integrity",
+  "version": "1.0.0",
+  "license": "MIT",
+  "keywords": ["ml", "ai-research", "debugging", "evaluation", "workflow", "skills"]
+}

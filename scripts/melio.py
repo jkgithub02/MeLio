@@ -14,6 +14,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from melio_core import artifacts as artifacts_mod
 from melio_core import findings as findings_mod
+from melio_core import hooks as hooks_mod
 from melio_core import lessons as lessons_mod
 from melio_core import naming as naming_mod
 from melio_core import ops as ops_mod
@@ -189,6 +190,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_ladd.add_argument("--source", default="")
 
     lesson_sub.add_parser("list", help="List active lessons")
+
+    # hook
+    p_hook = sub.add_parser("hook", help="Dispatch an Antigravity or Claude Code lifecycle hook")
+    p_hook.add_argument("platform", choices=("antigravity", "claude"))
+    p_hook.add_argument("event")
 
     return parser
 
@@ -411,6 +417,20 @@ def main(argv: list[str] | None = None) -> int:
                     src = f" (from {item['source']})" if item.get("source") else ""
                     print(f"[{item['date']}] {item['text']}{src}")
                 return 0
+
+        if args.group == "hook":
+            raw = sys.stdin.read()
+            payload = json.loads(raw) if raw.strip() else {}
+            if not isinstance(payload, dict):
+                payload = {}
+            out = hooks_mod.dispatch_hook(
+                args.platform,
+                args.event,
+                payload,
+                plugin_root=SCRIPT_DIR.parent,
+            )
+            print(json.dumps(out))
+            return 0
     except Exception as exc:
         print(f"melio error: {exc}", file=sys.stderr)
         return 1
