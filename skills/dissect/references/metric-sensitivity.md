@@ -16,10 +16,17 @@ Never assume a metric rewards what humans care about. Take a small clean `dev` s
 
 ## 2. Floor & Ceiling Calibration (`R3-floor-ceiling`)
 
-Every score delta is meaningless without knowing the metric's dynamic range on your exact `dev` split:
-- **Floor (`--floor`):** Score of a trivial/unconditioned/random baseline on `dev`.
-- **Ceiling (`--ceiling`):** Score of ground truth vs. ground truth (or human/oracle reference) on `dev`.
-- **Normalized headroom:** $\text{Headroom} = |\text{Ceiling} - \text{Current}|$. If current performance is already within noise of the ceiling (or label noise rate), stop tuning models and audit labels/data instead.
+Every score delta is meaningless without knowing the metric's dynamic range on your exact `dev` split. Register `--floor` as the **numeric lower bound** and `--ceiling` as the **numeric upper bound** for both optimization directions:
+- **For `min`-is-better metrics** (e.g., loss, FID, HWD, RMSE):
+  - `--floor`: **positive control** (real-vs-real / ground truth vs. ground truth on `dev`).
+  - `--ceiling`: **negative control** (random, unconditioned, or wrong-pair baseline on `dev`).
+  - **Headroom:** $|\text{Current} - \text{Floor}|$.
+- **For `max`-is-better metrics** (e.g., accuracy, F1, pass@1):
+  - `--floor`: **negative control** (random, majority-class, or unconditioned baseline on `dev`).
+  - `--ceiling`: **positive control** (oracle, human, or ground-truth reference on `dev`).
+  - **Headroom:** $|\text{Ceiling} - \text{Current}|$.
+
+If remaining headroom is already within run-to-run noise or dataset label-noise rate, stop tuning models and audit labels/data instead.
 
 Register calibrated bounds cleanly:
 ```bash

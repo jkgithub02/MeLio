@@ -29,12 +29,12 @@ Run a fixed deterministic micro-batch (`1–8` samples, fixed seed) through ever
 
 ### Control B: Zero / Shuffled Negative Control (`C-neg-control`)
 - Destroy the supposed predictive signal: zero out conditioning embeddings/images, shuffle labels across samples, or pass empty retrieved context.
-- **Pass criterion:** Performance collapses cleanly to the registered `[Floor]`.
+- **Pass criterion:** Performance collapses cleanly to the registered negative-control bound (`[Ceiling]` for `min`-is-better metrics, `[Floor]` for `max`-is-better metrics).
 - **If it does NOT collapse:** You have label leakage, a target shortcut, dead conditioning (model ignores input), or a broken metric wrapper.
 
 ### Control C: Identity / Round-Trip Control (`C-identity-roundtrip`)
 - Pass ground truth through every reversible transform in the pipeline without the learned model: `raw -> preprocess -> encode -> decode -> postprocess -> metric(reconstructed, raw)`.
-- **Pass criterion:** Score sits close to registered `[Ceiling]` and visual/text inspection looks faithful.
+- **Pass criterion:** Score sits close to the registered positive-control / GT bound (`[Floor]` for `min`-is-better metrics, `[Ceiling]` for `max`-is-better metrics) and visual/text inspection looks faithful.
 - **If it degrades:** Your encoder/VAE, tokenizer, crop/resize, or serialization path bounds performance before training even starts.
 
 ### Control D: Oracle Ground-Truth Substitution (`R7-oracle-sub`)

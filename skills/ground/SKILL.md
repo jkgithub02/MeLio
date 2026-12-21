@@ -40,11 +40,12 @@ You MUST NOT advance to `blueprint` or full-scale `iterate` until ALL FIVE groun
 
 ### 2. Calibrate the Evaluator (Never Trust an Uncalibrated Metric)
 Before trusting any score delta, establish the ruler itself:
-1. **Floor (negative/random control):** Score of random, constant, zero-input, or unconditioned predictions.
-2. **Ceiling (oracle/human/GT control):** Score of ground truth vs. ground truth (or human/oracle reference) to verify the metric's true upper/lower bound.
-3. **Reference reproduction:** If comparing against a paper, vendor model, or prior run, reproduce its score on your exact evaluator first. If it does not match, stop and diff the protocol.
-4. **Sensitivity check:** Perturb one known attribute slightly (e.g., blur, stroke thickness, prompt verbosity, label noise) and verify the metric responds in the expected direction and magnitude.
-5. Register the metric:
+1. **Numeric bounds (`--floor` and `--ceiling`):** Always register `--floor` as the **numeric lower bound** and `--ceiling` as the **numeric upper bound** according to `--direction`:
+   - **`min`-is-better** (e.g., loss, FID, HWD, RMSE): `--floor` = **positive control** (real-vs-real / ground-truth bound), `--ceiling` = **negative control** (random, constant, zero-input, or wrong-pair predictions).
+   - **`max`-is-better** (e.g., accuracy, F1, pass@1): `--floor` = **negative control** (random, majority-class, or unconditioned predictions), `--ceiling` = **positive control** (oracle, human, or ground-truth bound).
+2. **Reference reproduction:** If comparing against a paper, vendor model, or prior run, reproduce its score on your exact evaluator first. If it does not match, stop and diff the protocol.
+3. **Sensitivity check:** Perturb one known attribute slightly (e.g., blur, stroke thickness, prompt verbosity, label noise) and verify the metric responds in the expected direction and magnitude.
+4. Register the metric:
    ```bash
    python scripts/melio.py metric register <metric_id> \
      --impl <path/to/eval_script.py> \
@@ -71,9 +72,9 @@ Before trusting any score delta, establish the ruler itself:
 ### 4. Verify Working Simple Baseline & Negative Controls
 Before adding bells and whistles, prove the end-to-end skeleton is alive and honest:
 - **End-to-end smoke run:** Simplest viable baseline (heuristic, off-the-shelf prompt, frozen linear probe, or small model) runs from raw input to logged `dev` score.
-- **Init / zero-step check:** Initial loss matches theoretical chance (e.g., $-\ln(1/K)$ for $K$-class classification) or unconditioned baseline matches expected floor.
+- **Init / zero-step check:** Initial loss matches theoretical chance (e.g., $-\ln(1/K)$ for $K$-class classification) or unconditioned baseline matches the expected negative-control bound.
 - **1-batch / tiny-slice overfit:** Confirm the model/pipeline can memorize a tiny slice (`1` batch or `8–16` examples) cleanly, proving gradients, targets, and masks flow.
-- **Negative control (zero / shuffled / mismatched input):** Destroy the signal (zero conditioning, shuffled labels, empty retrieved context) and confirm performance collapses to floor—catching silent shortcuts or label leakage.
+- **Negative control (zero / shuffled / mismatched input):** Destroy the signal (zero conditioning, shuffled labels, empty retrieved context) and confirm performance collapses to the negative-control bound (`--ceiling` for `min`, `--floor` for `max`)—catching silent shortcuts or label leakage.
 - **Train/eval input parity:** Assert that identical samples pass through identical normalization, tokenization, channel order, and dtype in both train and eval code paths.
 
 Log the verified baseline score on `dev` with disk evidence:

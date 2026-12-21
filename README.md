@@ -2,7 +2,7 @@
 
 **MeLio** is a standalone, cross-platform AI/ML research and engineering workflow plugin for **Antigravity** and **Claude Code**. It combines empirical research methodology (Strong Inference, data/evaluator grounding, boundary-bisection debugging, error-analysis ceilings, and adversarial auditing) with disk-first anti-amnesia memory (`.melio/`), lifecycle safety hooks, and a zero-dependency Python 3.10+ CLI.
 
-- **Zero external dependencies:** Pure Python 3.10+ standard library (optional Pillow support if installed).
+- **Zero external dependencies:** Pure Python 3.10+ standard library.
 - **Cross-platform:** Identical behavior on Windows (PowerShell / `cmd`) and Linux/macOS (`bash` / `sh`) via `hooks/run-melio.cmd`.
 - **Dual-platform native integration:** Antigravity (`plugin.json` + root `hooks.json`) and Claude Code (`.claude-plugin/plugin.json` + `hooks/hooks.json`).
 - **Safe coexistence:** Zero dependency on other plugins; hooks silently pass through (`allow` / `{}`) in repositories without `.melio/`.
