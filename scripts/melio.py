@@ -12,12 +12,23 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from melio_core import artifacts as artifacts_mod
 from melio_core import findings as findings_mod
+from melio_core import lessons as lessons_mod
 from melio_core import naming as naming_mod
+from melio_core import ops as ops_mod
 from melio_core import overlap as overlap_mod
 from melio_core import registry as registry_mod
 from melio_core import state as state_mod
 from melio_core.paths import find_melio_dir, project_root_from_melio, require_melio_dir
+
+
+def _resolve_cli_path(raw: str, root_arg: str | None) -> Path:
+    p = Path(raw)
+    if p.is_absolute():
+        return p
+    base = Path(root_arg).resolve() if root_arg else Path.cwd().resolve()
+    return base / p
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -150,6 +161,34 @@ def build_parser() -> argparse.ArgumentParser:
     p_rrender = results_sub.add_parser("render", help="Re-render RESULTS.md and print table")
     p_rrender.add_argument("--metric", default=None)
     p_rrender.add_argument("--eval-hash", default=None)
+
+    # verify-artifact
+    p_verify = sub.add_parser("verify-artifact", help="Verify PNG, CSV/TSV, JSON/JSONL, or file artifact")
+    p_verify.add_argument("path")
+    p_verify.add_argument("--min-rows", type=int, default=1)
+    p_verify.add_argument("--grid-rows", type=int, default=0)
+    p_verify.add_argument("--grid-cols", type=int, default=0)
+
+    # eta
+    p_eta = sub.add_parser("eta", help="Compute measured throughput ETA from log file")
+    p_eta.add_argument("log_file")
+    p_eta.add_argument("--done-regex", required=True)
+    p_eta.add_argument("--total", required=True, type=int)
+    p_eta.add_argument("--window", type=int, default=10)
+
+    # storage-map
+    p_smap = sub.add_parser("storage-map", help="Inspect symlink targets and disk free space")
+    p_smap.add_argument("paths", nargs="+")
+
+    # lesson
+    p_lesson = sub.add_parser("lesson", help="Add or list promoted lessons in .melio/LESSONS.md")
+    lesson_sub = p_lesson.add_subparsers(dest="action", required=True)
+
+    p_ladd = lesson_sub.add_parser("add", help="Add a deduplicated lesson")
+    p_ladd.add_argument("--text", required=True)
+    p_ladd.add_argument("--source", default="")
+
+    lesson_sub.add_parser("list", help="List active lessons")
 
     return parser
 
@@ -327,6 +366,50 @@ def main(argv: list[str] | None = None) -> int:
                     )
                 else:
                     print(full_md, end="")
+                return 0
+
+        if args.group == "verify-artifact":
+            target = _resolve_cli_path(args.path, args.root)
+            result = artifacts_mod.verify_artifact(
+                target,
+                min_rows=args.min_rows,
+                grid_rows=args.grid_rows,
+                grid_cols=args.grid_cols,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
+
+        if args.group == "eta":
+            log_path = _resolve_cli_path(args.log_file, args.root)
+            result = ops_mod.compute_eta(
+                log_path,
+                done_regex=args.done_regex,
+                total=args.total,
+                window=args.window,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
+
+        if args.group == "storage-map":
+            base = Path(args.root).resolve() if args.root else Path.cwd().resolve()
+            result = ops_mod.inspect_storage(args.paths, base)
+            print(json.dumps(result, indent=2))
+            return 0
+
+        if args.group == "lesson":
+            melio_dir = require_melio_dir(args.root)
+            if args.action == "add":
+                entry = lessons_mod.add_lesson(melio_dir, args.text, source=args.source)
+                print(f"Recorded lesson [{entry['date']}]: {entry['text']}")
+                return 0
+            if args.action == "list":
+                items = lessons_mod.load_lessons(melio_dir)
+                if not items:
+                    print("No lessons recorded.")
+                    return 0
+                for item in items:
+                    src = f" (from {item['source']})" if item.get("source") else ""
+                    print(f"[{item['date']}] {item['text']}{src}")
                 return 0
     except Exception as exc:
         print(f"melio error: {exc}", file=sys.stderr)
