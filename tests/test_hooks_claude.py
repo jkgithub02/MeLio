@@ -42,11 +42,18 @@ class TestClaudeHooks(unittest.TestCase):
             out_deny = invoke_hook("PreToolUse", {"cwd": tmp, "tool_input": {"command": "killall python"}})
             self.assertEqual(out_deny["hookSpecificOutput"]["permissionDecision"], "deny")
 
+    def test_unflagged_command_defers_to_normal_permissions(self):
+        """An allowed command must return no decision: a Claude Code "allow" would skip the user's permission prompt."""
+        with tempfile.TemporaryDirectory() as tmp:
+            run_cli(["init", "--name", "cc-proj"], Path(tmp))
+            out = invoke_hook("PreToolUse", {"cwd": tmp, "tool_input": {"command": "ls -la"}})
+            self.assertEqual(out, {})
+
     def test_silent_passthrough_without_melio_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             out_tool = invoke_hook("PreToolUse", {"cwd": tmp, "tool_input": {"command": "killall python"}})
-            self.assertEqual(out_tool["hookSpecificOutput"]["permissionDecision"], "allow")
+            self.assertEqual(out_tool, {})
 
             out_compact = invoke_hook("PreCompact", {"cwd": tmp})
             self.assertEqual(out_compact["hookSpecificOutput"]["hookEventName"], "PreCompact")
@@ -63,7 +70,7 @@ class TestClaudeHooks(unittest.TestCase):
         self.assertEqual(res_bad_json.returncode, 0, res_bad_json.stderr)
         self.assertEqual(
             json.loads(res_bad_json.stdout),
-            {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}},
+            {},
         )
 
         res_bad_session = subprocess.run(
@@ -76,13 +83,13 @@ class TestClaudeHooks(unittest.TestCase):
         self.assertEqual(json.loads(res_bad_session.stdout), {})
 
         out_null_args = invoke_hook("PreToolUse", {"toolCall": {"args": None}})
-        self.assertEqual(out_null_args["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertEqual(out_null_args, {})
 
         out_null_input = invoke_hook("PreToolUse", {"tool_input": None})
-        self.assertEqual(out_null_input["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertEqual(out_null_input, {})
 
         out_non_str_cmd = invoke_hook("PreToolUse", {"tool_input": {"command": 123}})
-        self.assertEqual(out_non_str_cmd["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertEqual(out_non_str_cmd, {})
 
 
 if __name__ == "__main__":

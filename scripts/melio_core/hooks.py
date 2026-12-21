@@ -14,13 +14,7 @@ from .state import load_state
 def fail_open_response(platform: str, event: str) -> dict:
     if platform == "antigravity" and event == "PreToolUse":
         return {"decision": "allow"}
-    if platform == "claude" and event == "PreToolUse":
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "allow",
-            }
-        }
+    # Claude Code: no decision. A PreToolUse "allow" skips the user's permission prompt, so fail-open must stay silent.
     return {}
 
 
@@ -158,6 +152,8 @@ def dispatch_hook(platform: str, event: str, payload: dict, plugin_root: Path) -
             if not isinstance(cmd, str):
                 cmd = ""
             decision, reason = evaluate_command(workspace, cmd)
+            if decision == "allow":
+                return {}   # defer to Claude Code's own permission rules ("allow" would auto-approve the command)
             out_inner: dict = {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": decision,
