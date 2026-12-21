@@ -13,7 +13,8 @@ from .state import load_state
 
 def fail_open_response(platform: str, event: str) -> dict:
     if platform == "antigravity" and event == "PreToolUse":
-        return {"decision": "allow"}
+        # Antigravity requires `decision`; "allow" auto-approves the command, whereas "ask" defers to the Always-Allow cache.
+        return {"decision": "ask"}
     # Claude Code: no decision. A PreToolUse "allow" skips the user's permission prompt, so fail-open must stay silent.
     return {}
 
@@ -116,6 +117,9 @@ def dispatch_hook(platform: str, event: str, payload: dict, plugin_root: Path) -
             if not isinstance(cmd, str):
                 cmd = ""
             decision, reason = evaluate_command(workspace, cmd)
+            if decision == "allow":
+                # Defer to Antigravity's normal permissions / Always-Allow cache ("allow" would auto-approve arbitrary commands).
+                return {"decision": "ask"}
             out: dict = {"decision": decision}
             if reason:
                 out["reason"] = reason

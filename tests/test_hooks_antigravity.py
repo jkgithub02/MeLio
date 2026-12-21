@@ -33,7 +33,7 @@ class TestAntigravityHooks(unittest.TestCase):
                 "PreToolUse",
                 {"workspacePaths": [tmp], "toolCall": {"name": "run_command", "args": {"CommandLine": "rm -rf foo"}}},
             )
-            self.assertEqual(out["decision"], "allow")
+            self.assertEqual(out, {"decision": "ask"})
 
     def test_session_start_injects_compass_and_state(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -98,14 +98,14 @@ class TestAntigravityHooks(unittest.TestCase):
             )
             self.assertEqual(d5["decision"], "ask")
 
-            # Once spec is active, allowed GPU train passes
+            # Once spec is active, allowed GPU train defers cleanly (no MeLio reason, no auto-approve)
             run_cli(["state", "set", "--stage", "iterate", "--spec", ".melio/specs/s.md"], root)
             d6 = invoke_hook(
                 "antigravity",
                 "PreToolUse",
                 {"workspacePaths": [tmp], "toolCall": {"name": "run_command", "args": {"CommandLine": "CUDA_VISIBLE_DEVICES=0 python train.py"}}},
             )
-            self.assertEqual(d6["decision"], "allow")
+            self.assertEqual(d6, {"decision": "ask"})
 
     def test_stop_hook_is_one_shot(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -135,7 +135,7 @@ class TestAntigravityHooks(unittest.TestCase):
             text=True,
         )
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(json.loads(res.stdout)["decision"], "allow")
+        self.assertEqual(json.loads(res.stdout), {"decision": "ask"})
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -157,7 +157,7 @@ class TestAntigravityHooks(unittest.TestCase):
                 "PreToolUse",
                 {"workspacePaths": [tmp], "toolCall": {"name": "run_command", "args": {"CommandLine": "python train.py"}}},
             )
-            self.assertEqual(d_ready["decision"], "allow")
+            self.assertEqual(d_ready, {"decision": "ask"})
 
     def test_polyglot_launcher_runs(self):
         launcher = REPO_ROOT / "hooks" / "run-melio.cmd"
@@ -168,14 +168,14 @@ class TestAntigravityHooks(unittest.TestCase):
         )
         res = subprocess.run(cmd, input="{}", capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(json.loads(res.stdout)["decision"], "allow")
+        self.assertEqual(json.loads(res.stdout), {"decision": "ask"})
 
     def test_hooks_json_command_runs_in_platform_shell(self):
         hooks_cfg = json.loads((REPO_ROOT / "hooks.json").read_text(encoding="utf-8"))
         cmd_str = hooks_cfg["melio-lifecycle"]["PreToolUse"][0]["hooks"][0]["command"]
         res = subprocess.run(cmd_str, shell=True, cwd=str(REPO_ROOT), input="{}", capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(json.loads(res.stdout)["decision"], "allow")
+        self.assertEqual(json.loads(res.stdout), {"decision": "ask"})
 
     def test_policy_guardrails_hardening(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -217,7 +217,7 @@ class TestAntigravityHooks(unittest.TestCase):
             text=True,
         )
         self.assertEqual(res_bad_json.returncode, 0, res_bad_json.stderr)
-        self.assertEqual(json.loads(res_bad_json.stdout), {"decision": "allow"})
+        self.assertEqual(json.loads(res_bad_json.stdout), {"decision": "ask"})
 
         res_bad_session = subprocess.run(
             [sys.executable, str(CLI), "hook", "antigravity", "SessionStart"],
@@ -233,14 +233,14 @@ class TestAntigravityHooks(unittest.TestCase):
             "PreToolUse",
             {"toolCall": {"args": None}},
         )
-        self.assertEqual(out_null_args, {"decision": "allow"})
+        self.assertEqual(out_null_args, {"decision": "ask"})
 
         out_bad_types = invoke_hook(
             "antigravity",
             "PreToolUse",
             {"workspacePaths": "not-a-list", "toolCall": {"args": {"CommandLine": 123}}},
         )
-        self.assertEqual(out_bad_types, {"decision": "allow"})
+        self.assertEqual(out_bad_types, {"decision": "ask"})
 
 
 if __name__ == "__main__":

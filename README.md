@@ -5,7 +5,7 @@
 - **Zero external dependencies:** Pure Python 3.10+ standard library.
 - **Cross-platform:** Identical behavior on Windows (PowerShell / `cmd`) and Linux/macOS (`bash` / `sh`) via `hooks/run-melio.cmd`.
 - **Dual-platform native integration:** Antigravity (`plugin.json` + root `hooks.json`) and Claude Code (`.claude-plugin/plugin.json` + `hooks/hooks.json`).
-- **Safe coexistence:** Zero dependency on other plugins; hooks silently pass through (`allow` / `{}`) in repositories without `.melio/`.
+- **Safe coexistence:** Zero dependency on other plugins; unflagged commands and repositories without `.melio/` never auto-approve (Claude Code returns `{}` to defer to its own permission rules; Antigravity returns `{"decision": "ask"}` to respect its Always-Allow cache).
 
 ---
 
