@@ -42,7 +42,12 @@ Run a fixed deterministic micro-batch (`1–8` samples, fixed seed) through ever
 - **Pass criterion:** Exact tensor/token, shape, dtype, value-range, and mask-polarity parity (see `references/protocol-and-parity.md` §2).
 - **If it fails:** Unify train and eval preprocessing behind one shared transform utility before any further training.
 
-### Control E: Oracle Ground-Truth Substitution (`R7-oracle-sub`)
+### Control E: Deterministic Replay / Config Diff (`C-replay-diff`)
+- Fix random seeds and replay the exact failing slice against the last known-good commit or resolved config.
+- Diff both `git diff` and the fully resolved runtime config (including env vars, defaults, and library versions).
+- **If behavior diverges under identical inputs:** Bisect the config or commit diff one change at a time until the first diverging change is isolated.
+
+### Rung 7: Oracle Ground-Truth Substitution (`R7-oracle-sub`)
 In multi-stage pipelines (retriever + reader, planner + executor, style encoder + generator, detector + tracker):
 - Swap **ground truth** into one upstream module at a time while keeping downstream modules fixed.
 - Record the score jump $\Delta_i = \text{score}(\text{oracle}_i) - \text{score}(\text{full})$.
