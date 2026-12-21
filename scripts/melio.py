@@ -419,16 +419,19 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
 
         if args.group == "hook":
-            raw = sys.stdin.read()
-            payload = json.loads(raw) if raw.strip() else {}
-            if not isinstance(payload, dict):
-                payload = {}
-            out = hooks_mod.dispatch_hook(
-                args.platform,
-                args.event,
-                payload,
-                plugin_root=SCRIPT_DIR.parent,
-            )
+            try:
+                raw = sys.stdin.read()
+                payload = json.loads(raw) if raw.strip() else {}
+                if not isinstance(payload, dict):
+                    payload = {}
+                out = hooks_mod.dispatch_hook(
+                    args.platform,
+                    args.event,
+                    payload,
+                    plugin_root=SCRIPT_DIR.parent,
+                )
+            except Exception:
+                out = hooks_mod.fail_open_response(args.platform, args.event)
             print(json.dumps(out))
             return 0
     except Exception as exc:

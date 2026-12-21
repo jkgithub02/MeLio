@@ -170,6 +170,78 @@ class TestAntigravityHooks(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(json.loads(res.stdout)["decision"], "allow")
 
+    def test_hooks_json_command_runs_in_platform_shell(self):
+        hooks_cfg = json.loads((REPO_ROOT / "hooks.json").read_text(encoding="utf-8"))
+        cmd_str = hooks_cfg["melio-lifecycle"]["PreToolUse"][0]["hooks"][0]["command"]
+        res = subprocess.run(cmd_str, shell=True, cwd=str(REPO_ROOT), input="{}", capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["decision"], "allow")
+
+    def test_policy_guardrails_hardening(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_cli(["init"], root)
+            (root / "important_data").mkdir()
+            policy_path = root / ".melio" / "policy.json"
+            policy = json.loads(policy_path.read_text(encoding="utf-8"))
+            policy["allowed_gpus"] = [0, 1]
+            policy["protected_paths"] = ["important_data"]
+            policy_path.write_text(json.dumps(policy), encoding="utf-8")
+
+            denied_commands = [
+                "rm tmp; rm -rf important_data",
+                "echo hi\nrm -rf important_data",
+                "echo hi\npkill python",
+                "rm -rf .",
+                r"Remove-Item .\important_data",
+                "sudo rm -rf important_data",
+                "python run.py --gpus all",
+                "python run.py --gpus=all",
+                "python run.py --gpu-ids=all",
+                "CUDA_VISIBLE_DEVICES=all python run.py",
+            ]
+            for cmd in denied_commands:
+                with self.subTest(cmd=cmd):
+                    out = invoke_hook(
+                        "antigravity",
+                        "PreToolUse",
+                        {"workspacePaths": [tmp], "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}},
+                    )
+                    self.assertEqual(out["decision"], "deny", f"Expected deny for: {cmd!r}, got {out}")
+
+    def test_malformed_stdin_and_null_args_fail_open(self):
+        res_bad_json = subprocess.run(
+            [sys.executable, str(CLI), "hook", "antigravity", "PreToolUse"],
+            input="{not valid json",
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_bad_json.returncode, 0, res_bad_json.stderr)
+        self.assertEqual(json.loads(res_bad_json.stdout), {"decision": "allow"})
+
+        res_bad_session = subprocess.run(
+            [sys.executable, str(CLI), "hook", "antigravity", "SessionStart"],
+            input="{not valid json",
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_bad_session.returncode, 0, res_bad_session.stderr)
+        self.assertEqual(json.loads(res_bad_session.stdout), {})
+
+        out_null_args = invoke_hook(
+            "antigravity",
+            "PreToolUse",
+            {"toolCall": {"args": None}},
+        )
+        self.assertEqual(out_null_args, {"decision": "allow"})
+
+        out_bad_types = invoke_hook(
+            "antigravity",
+            "PreToolUse",
+            {"workspacePaths": "not-a-list", "toolCall": {"args": {"CommandLine": 123}}},
+        )
+        self.assertEqual(out_bad_types, {"decision": "allow"})
+
 
 if __name__ == "__main__":
     unittest.main()

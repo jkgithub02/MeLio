@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 from pathlib import Path
@@ -9,10 +10,10 @@ from .paths import find_melio_dir, project_root_from_melio, safe_realpath
 from .registry import load_registry
 from .state import DEFAULT_POLICY, load_state
 
-GPU_ASSIGN_RE = re.compile(r"CUDA_VISIBLE_DEVICES\s*=\s*['\"]?([0-9,\s]+)['\"]?")
-GPU_FLAG_RE = re.compile(r"--gpus?(?:-ids)?[=\s]+['\"]?([0-9,]+)['\"]?")
-RM_RE = re.compile(r"(?:^|[;&|]\s*)(?:rm|Remove-Item|del)\s+(.+?)(?:[;&|]|$)", re.IGNORECASE)
-NON_PID_KILL_RE = re.compile(r"(?:^|[;&|]\s*)(?:killall|pkill|Stop-Process\s+[^\n]*-Name)\b", re.IGNORECASE)
+GPU_ASSIGN_RE = re.compile(r"CUDA_VISIBLE_DEVICES\s*=\s*['\"]?(all\b|[0-9,\s]+)['\"]?", re.IGNORECASE)
+GPU_FLAG_RE = re.compile(r"--gpus?(?:-ids)?[=\s]+['\"]?(all\b|[0-9,]+)['\"]?", re.IGNORECASE)
+RM_RE = re.compile(r"(?:^|[;&|\r\n])\s*(?:sudo\s+)?(rm|Remove-Item|del)\s+(.+?)(?=[;&|\r\n]|$)", re.IGNORECASE)
+NON_PID_KILL_RE = re.compile(r"(?:^|[;&|\r\n])\s*(?:sudo\s+)?(?:killall|pkill|Stop-Process\s+[^\r\n]*-Name)\b", re.IGNORECASE)
 
 
 def load_policy(melio_dir: Path) -> dict:
@@ -37,7 +38,7 @@ def _resolve_decision(mode: str, reason: str) -> tuple[str, str]:
 
 def _path_is_protected(target: Path, protected_roots: list[Path]) -> bool:
     for root in protected_roots:
-        if target == root or root in target.parents:
+        if target == root or root in target.parents or target in root.parents:
             return True
     return False
 
@@ -57,14 +58,23 @@ def evaluate_command(workspace: Path | None, command: str) -> tuple[str, str]:
     prot_paths = [safe_realpath(p, base=project_root) for p in (policy.get("protected_paths") or [])]
     if prot_paths and enf.get("rm_protected", "deny") != "off":
         for m in RM_RE.finditer(command):
+            cmd_name = m.group(1)
+            raw_args = m.group(2)
+            use_posix = cmd_name.lower() == "rm" and os.name != "nt" and "\\" not in raw_args
             try:
-                tokens = shlex.split(m.group(1), posix=True)
+                tokens = shlex.split(raw_args, posix=use_posix)
             except ValueError:
-                tokens = m.group(1).split()
+                tokens = raw_args.split()
+            if not use_posix:
+                tokens = [
+                    tok[1:-1] if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in ("'", '"') else tok
+                    for tok in tokens
+                ]
             for tok in tokens:
-                if tok.startswith("-"):
+                if not tok or tok.startswith("-"):
                     continue
-                target = safe_realpath(tok, base=project_root)
+                norm_tok = tok.replace("\\", "/") if (not use_posix and os.name != "nt") else tok
+                target = safe_realpath(norm_tok, base=project_root)
                 if _path_is_protected(target, prot_paths):
                     return _resolve_decision(
                         enf.get("rm_protected", "deny"),
@@ -83,13 +93,23 @@ def evaluate_command(workspace: Path | None, command: str) -> tuple[str, str]:
     allowed_gpus = policy.get("allowed_gpus")
     if allowed_gpus is not None and enf.get("disallowed_gpu", "deny") != "off":
         allowed_set = {int(g) for g in allowed_gpus}
+        requested_all = False
         requested: set[int] = set()
         for pat in (GPU_ASSIGN_RE, GPU_FLAG_RE):
             for m in pat.finditer(command):
-                for part in m.group(1).split(","):
+                val = m.group(1).strip()
+                if val.lower() == "all":
+                    requested_all = True
+                    continue
+                for part in val.split(","):
                     part = part.strip()
                     if part.isdigit():
                         requested.add(int(part))
+        if requested_all:
+            return _resolve_decision(
+                enf.get("disallowed_gpu", "deny"),
+                f"[MeLio safety] Command requests all GPUs; allowed_gpus={sorted(allowed_set)}.",
+            )
         bad = sorted(requested - allowed_set)
         if bad:
             return _resolve_decision(

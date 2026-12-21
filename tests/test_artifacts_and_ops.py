@@ -134,6 +134,20 @@ class TestArtifactsAndOps(unittest.TestCase):
             r_png = run_cli(["verify-artifact", "sub.png"], root)
             self.assertEqual(r_png.returncode, 0, r_png.stderr)
 
+            # Interlaced PNG fails with stdlib-only message (no Pillow reference)
+            interlaced_ihdr = struct.pack(">IIBBBBB", 4, 4, 8, 2, 0, 0, 1)
+            interlaced_png = root / "interlaced.png"
+            interlaced_png.write_bytes(
+                b"\x89PNG\r\n\x1a\n"
+                + chunk(b"IHDR", interlaced_ihdr)
+                + chunk(b"IDAT", zlib.compress(bytes(raw)))
+                + chunk(b"IEND", b"")
+            )
+            r_inter = run_cli(["verify-artifact", "interlaced.png"], root)
+            self.assertNotEqual(r_inter.returncode, 0)
+            self.assertIn("Interlaced PNG is not supported by the stdlib pixel inspector", r_inter.stderr)
+            self.assertNotIn("Pillow", r_inter.stderr)
+
     def test_lesson_list_and_cap_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

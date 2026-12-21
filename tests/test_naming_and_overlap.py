@@ -129,6 +129,39 @@ class TestNamingAndOverlap(unittest.TestCase):
             results_md = (root / ".melio" / "RESULTS.md").read_text(encoding="utf-8")
             self.assertIn("CONTAMINATED: 1 overlaps vs tr", results_md)
 
+    def test_overlap_skips_empty_and_null_keys_in_csv_and_jsonl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_cli(["init"], root)
+            (root / "train.csv").write_text(" writer_id ,label\n,0\n   ,1\na1,0\na2,1\n", encoding="utf-8")
+            (root / "dev.csv").write_text(" writer_id ,label\n,0\n\tb1,1\nb2,0\n", encoding="utf-8")
+            (root / "train.jsonl").write_text(
+                '{"id": null}\n{"id": ""}\n{"id": "   "}\n{"id": "x1"}\n',
+                encoding="utf-8",
+            )
+            (root / "dev.jsonl").write_text(
+                '{"id": null}\n{"id": ""}\n{"id": "y1"}\n',
+                encoding="utf-8",
+            )
+
+            run_cli(["dataset", "register", "tr_csv", "--role", "train", "--path", "train.csv"], root)
+            run_cli(["dataset", "register", "dv_csv", "--role", "dev", "--path", "dev.csv"], root)
+            r_csv = run_cli(["dataset", "overlap", "tr_csv", "dv_csv"], root)
+            self.assertEqual(r_csv.returncode, 0, r_csv.stderr)
+            p_csv = json.loads(r_csv.stdout)
+            self.assertEqual(p_csv["overlap_count"], 0)
+            self.assertEqual(p_csv["train_count"], 2)
+            self.assertEqual(p_csv["eval_count"], 2)
+
+            run_cli(["dataset", "register", "tr_jl", "--role", "train", "--path", "train.jsonl"], root)
+            run_cli(["dataset", "register", "dv_jl", "--role", "dev", "--path", "dev.jsonl"], root)
+            r_jl = run_cli(["dataset", "overlap", "tr_jl", "dv_jl"], root)
+            self.assertEqual(r_jl.returncode, 0, r_jl.stderr)
+            p_jl = json.loads(r_jl.stdout)
+            self.assertEqual(p_jl["overlap_count"], 0)
+            self.assertEqual(p_jl["train_count"], 1)
+            self.assertEqual(p_jl["eval_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

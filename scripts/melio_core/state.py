@@ -67,21 +67,25 @@ def default_state(project_name: str) -> dict:
     }
 
 
+def _flatten(value: object) -> str:
+    return " ".join(str(value).splitlines())
+
+
 def render_state_md(state: dict) -> str:
     lines: list[str] = [
-        f"# MeLio State — {state.get('project', 'unnamed')}",
+        f"# MeLio State — {_flatten(state.get('project', 'unnamed'))}",
         "",
-        f"- **Updated:** `{state.get('updated_at', '')}`",
-        f"- **Stage:** `{state.get('stage', 'idle')}` | **Scope:** `{state.get('scope', 'none')}`",
-        f"- **Active Spec:** `{state.get('active_spec') or 'none'}`",
-        f"- **Active Plan:** `{state.get('active_plan') or 'none'}`",
-        f"- **Locked Eval Hash:** `{state.get('locked_eval_hash') or 'none'}`",
-        f"- **Active Hypotheses:** {', '.join(state.get('active_hypotheses') or []) or 'none'}",
+        f"- **Updated:** `{_flatten(state.get('updated_at', ''))}`",
+        f"- **Stage:** `{_flatten(state.get('stage', 'idle'))}` | **Scope:** `{_flatten(state.get('scope', 'none'))}`",
+        f"- **Active Spec:** `{_flatten(state.get('active_spec') or 'none')}`",
+        f"- **Active Plan:** `{_flatten(state.get('active_plan') or 'none')}`",
+        f"- **Locked Eval Hash:** `{_flatten(state.get('locked_eval_hash') or 'none')}`",
+        f"- **Active Hypotheses:** {', '.join(_flatten(h) for h in (state.get('active_hypotheses') or [])) or 'none'}",
     ]
     rungs = state.get("dissect_rungs_logged") or []
     if rungs:
-        lines.append(f"- **Dissect Rungs Logged:** {', '.join(rungs)}")
-    lines.append(f"- **Next Step:** {state.get('next_step') or 'none'}")
+        lines.append(f"- **Dissect Rungs Logged:** {', '.join(_flatten(r) for r in rungs)}")
+    lines.append(f"- **Next Step:** {_flatten(state.get('next_step') or 'none')}")
 
     decisions = state.get("open_decisions") or []
     lines.extend(["", "## Open Decisions"])
@@ -89,7 +93,7 @@ def render_state_md(state: dict) -> str:
         lines.append("- None")
     else:
         for d in decisions[:8]:
-            lines.append(f"- {d}")
+            lines.append(f"- {_flatten(d)}")
         if len(decisions) > 8:
             lines.append(f"- *(+{len(decisions) - 8} more in state.json)*")
 
@@ -100,16 +104,17 @@ def render_state_md(state: dict) -> str:
     else:
         max_jobs = max(1, MAX_STATE_MD_LINES - len(lines) - 2)
         for j in jobs[:max_jobs]:
-            eta = f" | ETA: {j['eta']}" if j.get("eta") else ""
+            eta = f" | ETA: {_flatten(j['eta'])}" if j.get("eta") else ""
             lines.append(
-                f"- `{j['id']}` (PID `{j['pid']}`, GPUs `{j.get('gpus', '-')}`{eta}): `{j['cmd']}`"
+                f"- `{_flatten(j['id'])}` (PID `{_flatten(j['pid'])}`, GPUs `{_flatten(j.get('gpus', '-'))}`{eta}): `{_flatten(j['cmd'])}`"
             )
         if len(jobs) > max_jobs:
             lines.append(f"- *(+{len(jobs) - max_jobs} more running jobs in state.json)*")
 
-    if len(lines) > MAX_STATE_MD_LINES:
-        lines = lines[: MAX_STATE_MD_LINES - 1] + ["- *(truncated; see .melio/state.json)*"]
-    return "\n".join(lines) + "\n"
+    rendered_lines = "\n".join(lines).splitlines()
+    if len(rendered_lines) > MAX_STATE_MD_LINES:
+        rendered_lines = rendered_lines[: MAX_STATE_MD_LINES - 1] + ["- *(truncated; see .melio/state.json)*"]
+    return "\n".join(rendered_lines) + "\n"
 
 
 def save_state(melio_dir: Path, state: dict) -> Path:

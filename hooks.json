@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "hooks/run-melio.cmd hook antigravity SessionStart",
+        "command": "\"hooks/run-melio.cmd\" hook antigravity SessionStart",
         "timeout": 15
       }
     ],
@@ -13,7 +13,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "hooks/run-melio.cmd hook antigravity PreToolUse",
+            "command": "\"hooks/run-melio.cmd\" hook antigravity PreToolUse",
             "timeout": 10
           }
         ]
@@ -22,7 +22,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "hooks/run-melio.cmd hook antigravity Stop",
+        "command": "\"hooks/run-melio.cmd\" hook antigravity Stop",
         "timeout": 10
       }
     ]

@@ -53,6 +53,37 @@ class TestClaudeHooks(unittest.TestCase):
             self.assertEqual(out_compact["hookSpecificOutput"]["additionalContext"], "")
             self.assertFalse((root / ".melio").exists())
 
+    def test_malformed_stdin_and_null_payload_fail_open(self):
+        res_bad_json = subprocess.run(
+            [sys.executable, str(CLI), "hook", "claude", "PreToolUse"],
+            input="{not valid json",
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_bad_json.returncode, 0, res_bad_json.stderr)
+        self.assertEqual(
+            json.loads(res_bad_json.stdout),
+            {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}},
+        )
+
+        res_bad_session = subprocess.run(
+            [sys.executable, str(CLI), "hook", "claude", "SessionStart"],
+            input="{not valid json",
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_bad_session.returncode, 0, res_bad_session.stderr)
+        self.assertEqual(json.loads(res_bad_session.stdout), {})
+
+        out_null_args = invoke_hook("PreToolUse", {"toolCall": {"args": None}})
+        self.assertEqual(out_null_args["hookSpecificOutput"]["permissionDecision"], "allow")
+
+        out_null_input = invoke_hook("PreToolUse", {"tool_input": None})
+        self.assertEqual(out_null_input["hookSpecificOutput"]["permissionDecision"], "allow")
+
+        out_non_str_cmd = invoke_hook("PreToolUse", {"tool_input": {"command": 123}})
+        self.assertEqual(out_non_str_cmd["hookSpecificOutput"]["permissionDecision"], "allow")
+
 
 if __name__ == "__main__":
     unittest.main()

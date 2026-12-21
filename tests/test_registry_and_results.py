@@ -232,6 +232,60 @@ class TestRegistryAndResults(unittest.TestCase):
             self.assertIn("R-hwd", full_md)
             self.assertIn("R-cer", full_md)
 
+    def test_direction_aware_floor_and_ceiling_labels_for_max_metric(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_cli(["init"], root)
+            ev = root / "acc.json"
+            ev.write_text('{"accuracy": 0.875}\n', encoding="utf-8")
+            (root / "dev_data").mkdir()
+
+            run_cli(["dataset", "register", "val_ds", "--role", "dev", "--path", "dev_data"], root)
+            r_m = run_cli(
+                [
+                    "metric",
+                    "register",
+                    "accuracy",
+                    "--impl",
+                    "eval/acc.py",
+                    "--direction",
+                    "max",
+                    "--floor",
+                    "0.100",
+                    "--ceiling",
+                    "0.990",
+                ],
+                root,
+            )
+            self.assertEqual(r_m.returncode, 0, r_m.stderr)
+            r_h = run_cli(
+                ["eval-hash", "compute", "--metric", "accuracy", "--config", '{"split": "val"}', "--lock"],
+                root,
+            )
+            self.assertEqual(r_h.returncode, 0, r_h.stderr)
+            r_s = run_cli(
+                [
+                    "run",
+                    "score",
+                    "--run",
+                    "Base-v1",
+                    "--metric",
+                    "accuracy",
+                    "--dataset",
+                    "val_ds",
+                    "--score",
+                    "0.875",
+                    "--evidence",
+                    "acc.json",
+                ],
+                root,
+            )
+            self.assertEqual(r_s.returncode, 0, r_s.stderr)
+
+            results_md = (root / ".melio" / "RESULTS.md").read_text(encoding="utf-8")
+            self.assertIn("**[Floor]** (negative control)", results_md)
+            self.assertIn("**[Ceiling]** (positive control)", results_md)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -196,6 +196,8 @@ def retract_finding(
     target = next((e for e in entries if e.get("id") == target_id), None)
     if target is None:
         raise KeyError(f"Finding '{target_id}' not found.")
+    if target.get("kind") == "retraction":
+        raise ValueError(f"Cannot retract retraction entry '{target_id}'.")
     already = any(
         e.get("kind") == "retraction" and e.get("target_id") == target_id for e in entries
     )

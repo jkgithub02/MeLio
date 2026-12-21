@@ -118,6 +118,17 @@ class TestStateAndInit(unittest.TestCase):
             res = run_cli(["state", "set", "--stage", "bogus"], root)
             self.assertNotEqual(res.returncode, 0)
 
+    def test_multiline_next_step_enforces_physical_80_line_cap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_cli(["init", "--name", "multiline-cap"], root)
+            long_next = "\n".join(f"step-line-{i}" for i in range(90))
+            res = run_cli(["state", "set", "--next", long_next], root)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            md = (root / ".melio" / "STATE.md").read_text(encoding="utf-8")
+            self.assertLessEqual(len(md.splitlines()), 80)
+            self.assertIn("step-line-0 step-line-1", md)
+
 
 if __name__ == "__main__":
     unittest.main()

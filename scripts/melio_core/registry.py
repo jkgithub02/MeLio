@@ -249,10 +249,12 @@ def render_results_md(
         lines.append("| Run | Score | Flags | Timestamp | Evidence |")
         lines.append("|---|---:|---|---|---|")
 
+        floor_label = "real-vs-real" if direction == "min" else "negative control"
+        ceiling_label = "negative control" if direction == "min" else "positive control"
         if metric.get("floor") is not None:
-            lines.append(f"| **[Floor]** (real-vs-real) | {metric['floor']:.4f} | `bound` | - | `{metric.get('impl_path', '')}` |")
+            lines.append(f"| **[Floor]** ({floor_label}) | {metric['floor']:.4f} | `bound` | - | `{metric.get('impl_path', '')}` |")
         if metric.get("ceiling") is not None:
-            lines.append(f"| **[Ceiling]** (negative control) | {metric['ceiling']:.4f} | `bound` | - | `{metric.get('impl_path', '')}` |")
+            lines.append(f"| **[Ceiling]** ({ceiling_label}) | {metric['ceiling']:.4f} | `bound` | - | `{metric.get('impl_path', '')}` |")
         ref = metric.get("reference")
         if ref and ref.get("reproduced") is not None:
             lines.append(

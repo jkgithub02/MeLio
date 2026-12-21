@@ -20,8 +20,13 @@ def _extract_keys(path: Path) -> set[str]:
         with path.open("r", encoding="utf-8", newline="") as fh:
             reader = csv.reader(fh)
             for idx, row in enumerate(reader):
-                if row and not (idx == 0 and row[0].lower() in ("id", "key", "writer", "sample_id")):
-                    keys.add(row[0].strip())
+                if not row:
+                    continue
+                val = row[0].strip()
+                if idx == 0 and val.lower() in ("id", "key", "writer", "writer_id", "sample_id"):
+                    continue
+                if val:
+                    keys.add(val)
         return keys
     if suffix == ".jsonl":
         keys = set()
@@ -29,10 +34,14 @@ def _extract_keys(path: Path) -> set[str]:
             if not line.strip():
                 continue
             obj = json.loads(line)
+            if not isinstance(obj, dict):
+                continue
             for k in ("id", "writer", "writer_id", "key", "text"):
-                if k in obj:
-                    keys.add(str(obj[k]).strip())
-                    break
+                if obj.get(k) is not None:
+                    val = str(obj[k]).strip()
+                    if val:
+                        keys.add(val)
+                        break
         return keys
     return {line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()}
 

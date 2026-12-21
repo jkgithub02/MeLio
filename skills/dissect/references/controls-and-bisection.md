@@ -37,7 +37,12 @@ Run a fixed deterministic micro-batch (`1–8` samples, fixed seed) through ever
 - **Pass criterion:** Score sits close to the registered positive-control / GT bound (`[Floor]` for `min`-is-better metrics, `[Ceiling]` for `max`-is-better metrics) and visual/text inspection looks faithful.
 - **If it degrades:** Your encoder/VAE, tokenizer, crop/resize, or serialization path bounds performance before training even starts.
 
-### Control D: Oracle Ground-Truth Substitution (`R7-oracle-sub`)
+### Control D: Train / Eval Input Parity (`C-parity`)
+- Feed identical raw samples through both the training and inference/eval preprocessing paths with randomness disabled.
+- **Pass criterion:** Exact tensor/token, shape, dtype, value-range, and mask-polarity parity (see `references/protocol-and-parity.md` §2).
+- **If it fails:** Unify train and eval preprocessing behind one shared transform utility before any further training.
+
+### Control E: Oracle Ground-Truth Substitution (`R7-oracle-sub`)
 In multi-stage pipelines (retriever + reader, planner + executor, style encoder + generator, detector + tracker):
 - Swap **ground truth** into one upstream module at a time while keeping downstream modules fixed.
 - Record the score jump $\Delta_i = \text{score}(\text{oracle}_i) - \text{score}(\text{full})$.

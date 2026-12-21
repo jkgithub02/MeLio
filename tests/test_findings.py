@@ -148,6 +148,10 @@ class TestFindings(unittest.TestCase):
             r_ret2 = run_cli(["finding", "retract", "F-001", "--reason", "dup"], root)
             self.assertNotEqual(r_ret2.returncode, 0)
 
+            # Retracting a retraction entry (R-001) fails
+            r_ret_r = run_cli(["finding", "retract", "R-001", "--reason", "cannot retract retraction"], root)
+            self.assertNotEqual(r_ret_r.returncode, 0)
+
     def test_finding_list_filters_by_status_and_since(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

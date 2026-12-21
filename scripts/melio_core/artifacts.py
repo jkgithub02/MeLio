@@ -31,7 +31,7 @@ def _decode_png_stdlib(data: bytes) -> tuple[int, int, int, list[bytes]]:
         if ctype == b"IHDR":
             width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", chunk)
             if interlace != 0:
-                raise ValueError("Interlaced PNG requires Pillow for pixel inspection")
+                raise ValueError("Interlaced PNG is not supported by the stdlib pixel inspector")
         elif ctype == b"IDAT":
             idat.extend(chunk)
         elif ctype == b"IEND":

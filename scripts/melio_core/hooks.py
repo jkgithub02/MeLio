@@ -11,12 +11,27 @@ from .registry import current_dev_leader
 from .state import load_state
 
 
+def fail_open_response(platform: str, event: str) -> dict:
+    if platform == "antigravity" and event == "PreToolUse":
+        return {"decision": "allow"}
+    if platform == "claude" and event == "PreToolUse":
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "allow",
+            }
+        }
+    return {}
+
+
 def _workspace_from_payload(platform: str, payload: dict) -> Path | None:
     if platform == "antigravity":
-        ws = payload.get("workspacePaths") or []
-        return Path(ws[0]) if ws else None
+        ws = payload.get("workspacePaths")
+        if isinstance(ws, list) and ws and isinstance(ws[0], str) and ws[0].strip():
+            return Path(ws[0])
+        return None
     cwd = payload.get("cwd") or payload.get("workspace")
-    return Path(cwd) if cwd else Path.cwd()
+    return Path(cwd) if isinstance(cwd, str) and cwd.strip() else Path.cwd()
 
 
 def _build_session_context(plugin_root: Path, workspace: Path | None) -> str:
@@ -92,6 +107,8 @@ def _write_compact_snapshot(workspace: Path | None) -> bool:
 
 
 def dispatch_hook(platform: str, event: str, payload: dict, plugin_root: Path) -> dict:
+    if not isinstance(payload, dict):
+        payload = {}
     workspace = _workspace_from_payload(platform, payload)
 
     if platform == "antigravity":
@@ -99,7 +116,11 @@ def dispatch_hook(platform: str, event: str, payload: dict, plugin_root: Path) -
             ctx = _build_session_context(plugin_root, workspace)
             return {"injectSteps": [{"systemMessage": {"systemMessage": ctx}}]}
         if event == "PreToolUse":
-            cmd = (payload.get("toolCall") or {}).get("args", {}).get("CommandLine", "")
+            tool_call = payload.get("toolCall")
+            args_dict = tool_call.get("args") if isinstance(tool_call, dict) else None
+            cmd = args_dict.get("CommandLine", "") if isinstance(args_dict, dict) else ""
+            if not isinstance(cmd, str):
+                cmd = ""
             decision, reason = evaluate_command(workspace, cmd)
             out: dict = {"decision": decision}
             if reason:
@@ -132,7 +153,10 @@ def dispatch_hook(platform: str, event: str, payload: dict, plugin_root: Path) -
                 }
             }
         if event == "PreToolUse":
-            cmd = (payload.get("tool_input") or {}).get("command", "")
+            tool_input = payload.get("tool_input")
+            cmd = tool_input.get("command", "") if isinstance(tool_input, dict) else ""
+            if not isinstance(cmd, str):
+                cmd = ""
             decision, reason = evaluate_command(workspace, cmd)
             out_inner: dict = {
                 "hookEventName": "PreToolUse",
