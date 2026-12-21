@@ -11,6 +11,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from melio_core import findings as findings_mod
 from melio_core import state as state_mod
 from melio_core.paths import require_melio_dir
 
@@ -53,6 +54,31 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_jdone = state_sub.add_parser("job-done", help="Remove a finished job from STATE.md")
     p_jdone.add_argument("--id", required=True)
+
+    # finding
+    p_finding = sub.add_parser("finding", help="Record, retract, or list dated findings")
+    finding_sub = p_finding.add_subparsers(dest="action", required=True)
+
+    p_fadd = finding_sub.add_parser("add", help="Append a hypothesis, finding, or decision")
+    p_fadd.add_argument("--kind", required=True)
+    p_fadd.add_argument("--status", required=True)
+    p_fadd.add_argument("--claim", required=True)
+    p_fadd.add_argument("--evidence", default="")
+    p_fadd.add_argument("--cmd", default="")
+    p_fadd.add_argument("--hypothesis", default="")
+    p_fadd.add_argument("--rung", default="")
+    p_fadd.add_argument("--eval-hash", default=None)
+    p_fadd.add_argument("--date", default=None)
+
+    p_fret = finding_sub.add_parser("retract", help="Retract an earlier finding")
+    p_fret.add_argument("target_id")
+    p_fret.add_argument("--reason", required=True)
+    p_fret.add_argument("--evidence", default="")
+    p_fret.add_argument("--date", default=None)
+
+    p_flist = finding_sub.add_parser("list", help="List recorded findings")
+    p_flist.add_argument("--status", default=None)
+    p_flist.add_argument("--since", default=None)
 
     return parser
 
@@ -97,6 +123,48 @@ def main(argv: list[str] | None = None) -> int:
             if args.action == "job-done":
                 state_mod.finish_job(melio_dir, args.id)
                 print(f"Closed job {args.id}")
+                return 0
+
+        if args.group == "finding":
+            melio_dir = require_melio_dir(args.root)
+            if args.action == "add":
+                entry = findings_mod.add_finding(
+                    melio_dir,
+                    kind=args.kind,
+                    status=args.status,
+                    claim=args.claim,
+                    evidence=args.evidence,
+                    cmd=args.cmd,
+                    hypothesis_id=args.hypothesis,
+                    rung=args.rung,
+                    eval_hash=args.eval_hash,
+                    date_override=args.date,
+                )
+                print(f"Recorded {entry['id']} ({entry['kind']}, {entry['status']})")
+                return 0
+            if args.action == "retract":
+                entry = findings_mod.retract_finding(
+                    melio_dir,
+                    args.target_id,
+                    args.reason,
+                    evidence=args.evidence,
+                    date_override=args.date,
+                )
+                print(f"Recorded {entry['id']} retracting {args.target_id}")
+                return 0
+            if args.action == "list":
+                entries = findings_mod.load_findings(melio_dir)
+                if args.status:
+                    entries = [e for e in entries if e.get("status") == args.status]
+                if args.since:
+                    entries = [e for e in entries if (e.get("date") or "") >= args.since]
+                if not entries:
+                    print("No matching findings.")
+                    return 0
+                for e in entries:
+                    print(
+                        f"[{e.get('date', '')}] {e.get('id', '')} ({e.get('kind', '')}/{e.get('status', '')}): {e.get('claim', '')}"
+                    )
                 return 0
     except Exception as exc:
         print(f"melio error: {exc}", file=sys.stderr)
