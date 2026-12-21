@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -12,9 +13,11 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from melio_core import findings as findings_mod
+from melio_core import naming as naming_mod
+from melio_core import overlap as overlap_mod
 from melio_core import registry as registry_mod
 from melio_core import state as state_mod
-from melio_core.paths import project_root_from_melio, require_melio_dir
+from melio_core.paths import find_melio_dir, project_root_from_melio, require_melio_dir
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -90,6 +93,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_dreg.add_argument("--role", required=True, choices=registry_mod.VALID_ROLES)
     p_dreg.add_argument("--path", required=True)
 
+    p_dov = dataset_sub.add_parser("overlap", help="Audit sample/key overlap between train and eval datasets")
+    p_dov.add_argument("train_name")
+    p_dov.add_argument("eval_name")
+    p_dov.add_argument("--key-file-a", default=None)
+    p_dov.add_argument("--key-file-b", default=None)
+
     # metric
     p_metric = sub.add_parser("metric", help="Register evaluation metrics")
     metric_sub = p_metric.add_subparsers(dest="action", required=True)
@@ -117,6 +126,11 @@ def build_parser() -> argparse.ArgumentParser:
     # run
     p_run = sub.add_parser("run", help="Name and score experiment runs")
     run_sub = p_run.add_subparsers(dest="action", required=True)
+
+    p_rname = run_sub.add_parser("name", help="Generate deterministic run name from config diff")
+    p_rname.add_argument("--baseline", required=True)
+    p_rname.add_argument("--run", required=True)
+    p_rname.add_argument("--prefix", default="Base")
 
     p_rscore = run_sub.add_parser("score", help="Record a scored run in RESULTS.md")
     p_rscore.add_argument("--run", required=True)
@@ -232,6 +246,16 @@ def main(argv: list[str] | None = None) -> int:
                     f"Registered dataset {entry['name']} ({entry['role']}) -> {entry['resolved_path']} [lineage={entry['lineage_hash']}]"
                 )
                 return 0
+            if args.action == "overlap":
+                audit = overlap_mod.check_overlap(
+                    melio_dir,
+                    args.train_name,
+                    args.eval_name,
+                    key_file_a=args.key_file_a,
+                    key_file_b=args.key_file_b,
+                )
+                print(json.dumps(audit, indent=2))
+                return 0
 
         if args.group == "metric":
             melio_dir = require_melio_dir(args.root)
@@ -261,6 +285,16 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
 
         if args.group == "run":
+            if args.action == "name":
+                if args.root:
+                    project_root = Path(args.root).resolve()
+                else:
+                    found_melio = find_melio_dir()
+                    project_root = project_root_from_melio(found_melio) if found_melio else Path.cwd().resolve()
+                baseline_cfg = registry_mod.parse_json_arg(args.baseline, project_root)
+                run_cfg = registry_mod.parse_json_arg(args.run, project_root)
+                print(naming_mod.generate_run_name(baseline_cfg, run_cfg, prefix=args.prefix))
+                return 0
             melio_dir = require_melio_dir(args.root)
             if args.action == "score":
                 entry = registry_mod.record_score(
