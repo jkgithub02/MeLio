@@ -12,8 +12,9 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from melio_core import findings as findings_mod
+from melio_core import registry as registry_mod
 from melio_core import state as state_mod
-from melio_core.paths import require_melio_dir
+from melio_core.paths import project_root_from_melio, require_melio_dir
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -79,6 +80,62 @@ def build_parser() -> argparse.ArgumentParser:
     p_flist = finding_sub.add_parser("list", help="List recorded findings")
     p_flist.add_argument("--status", default=None)
     p_flist.add_argument("--since", default=None)
+
+    # dataset
+    p_dataset = sub.add_parser("dataset", help="Register or audit datasets")
+    dataset_sub = p_dataset.add_subparsers(dest="action", required=True)
+
+    p_dreg = dataset_sub.add_parser("register", help="Register a dataset with role and path")
+    p_dreg.add_argument("name")
+    p_dreg.add_argument("--role", required=True, choices=registry_mod.VALID_ROLES)
+    p_dreg.add_argument("--path", required=True)
+
+    # metric
+    p_metric = sub.add_parser("metric", help="Register evaluation metrics")
+    metric_sub = p_metric.add_subparsers(dest="action", required=True)
+
+    p_mreg = metric_sub.add_parser("register", help="Register a metric definition")
+    p_mreg.add_argument("metric_id", metavar="id")
+    p_mreg.add_argument("--impl", required=True)
+    p_mreg.add_argument("--direction", required=True, choices=registry_mod.VALID_DIRECTIONS)
+    p_mreg.add_argument("--floor", type=float, default=None)
+    p_mreg.add_argument("--ceiling", type=float, default=None)
+    p_mreg.add_argument("--ref-name", default="")
+    p_mreg.add_argument("--ref-expected", type=float, default=None)
+    p_mreg.add_argument("--ref-reproduced", type=float, default=None)
+    p_mreg.add_argument("--sensitivity-notes", default="")
+
+    # eval-hash
+    p_eval_hash = sub.add_parser("eval-hash", help="Compute and lock evaluation config hashes")
+    eval_hash_sub = p_eval_hash.add_subparsers(dest="action", required=True)
+
+    p_eh_comp = eval_hash_sub.add_parser("compute", help="Compute 12-char eval hash")
+    p_eh_comp.add_argument("--metric", required=True)
+    p_eh_comp.add_argument("--config", required=True)
+    p_eh_comp.add_argument("--lock", action="store_true")
+
+    # run
+    p_run = sub.add_parser("run", help="Name and score experiment runs")
+    run_sub = p_run.add_subparsers(dest="action", required=True)
+
+    p_rscore = run_sub.add_parser("score", help="Record a scored run in RESULTS.md")
+    p_rscore.add_argument("--run", required=True)
+    p_rscore.add_argument("--metric", required=True)
+    p_rscore.add_argument("--dataset", required=True)
+    p_rscore.add_argument("--score", required=True, type=float)
+    p_rscore.add_argument("--evidence", required=True)
+    p_rscore.add_argument("--eval-hash", default=None)
+    p_rscore.add_argument("--pick", action="store_true")
+    p_rscore.add_argument("--baseline", default="")
+    p_rscore.add_argument("--config-diff", default="")
+
+    # results
+    p_results = sub.add_parser("results", help="Render or inspect .melio/RESULTS.md")
+    results_sub = p_results.add_subparsers(dest="action", required=True)
+
+    p_rrender = results_sub.add_parser("render", help="Re-render RESULTS.md and print table")
+    p_rrender.add_argument("--metric", default=None)
+    p_rrender.add_argument("--eval-hash", default=None)
 
     return parser
 
@@ -165,6 +222,77 @@ def main(argv: list[str] | None = None) -> int:
                     print(
                         f"[{e.get('date', '')}] {e.get('id', '')} ({e.get('kind', '')}/{e.get('status', '')}): {e.get('claim', '')}"
                     )
+                return 0
+
+        if args.group == "dataset":
+            melio_dir = require_melio_dir(args.root)
+            if args.action == "register":
+                entry = registry_mod.register_dataset(melio_dir, args.name, args.role, args.path)
+                print(
+                    f"Registered dataset {entry['name']} ({entry['role']}) -> {entry['resolved_path']} [lineage={entry['lineage_hash']}]"
+                )
+                return 0
+
+        if args.group == "metric":
+            melio_dir = require_melio_dir(args.root)
+            if args.action == "register":
+                entry = registry_mod.register_metric(
+                    melio_dir,
+                    args.metric_id,
+                    args.impl,
+                    args.direction,
+                    floor=args.floor,
+                    ceiling=args.ceiling,
+                    ref_name=args.ref_name,
+                    ref_expected=args.ref_expected,
+                    ref_reproduced=args.ref_reproduced,
+                    sensitivity_notes=args.sensitivity_notes,
+                )
+                print(f"Registered metric {entry['id']} ({entry['direction']})")
+                return 0
+
+        if args.group == "eval-hash":
+            melio_dir = require_melio_dir(args.root)
+            if args.action == "compute":
+                project_root = project_root_from_melio(melio_dir)
+                config = registry_mod.parse_json_arg(args.config, project_root)
+                eval_hash = registry_mod.compute_eval_hash(melio_dir, args.metric, config, lock=args.lock)
+                print(eval_hash)
+                return 0
+
+        if args.group == "run":
+            melio_dir = require_melio_dir(args.root)
+            if args.action == "score":
+                entry = registry_mod.record_score(
+                    melio_dir,
+                    run_name=args.run,
+                    metric_id=args.metric,
+                    dataset=args.dataset,
+                    score=args.score,
+                    evidence=args.evidence,
+                    eval_hash=args.eval_hash,
+                    pick=args.pick,
+                    baseline=args.baseline,
+                    config_diff=args.config_diff,
+                )
+                print(
+                    f"Recorded {entry['short_id']} ({entry['run_name']} = {entry['score']:.4f} on {entry['dataset']}, eval={entry['eval_hash']})"
+                )
+                return 0
+
+        if args.group == "results":
+            melio_dir = require_melio_dir(args.root)
+            if args.action == "render":
+                reg = registry_mod.load_registry(melio_dir)
+                full_md = registry_mod.render_results_md(reg)
+                (melio_dir / "RESULTS.md").write_text(full_md, encoding="utf-8")
+                if args.metric is not None or args.eval_hash is not None:
+                    print(
+                        registry_mod.render_results_md(reg, metric_id=args.metric, eval_hash=args.eval_hash),
+                        end="",
+                    )
+                else:
+                    print(full_md, end="")
                 return 0
     except Exception as exc:
         print(f"melio error: {exc}", file=sys.stderr)
