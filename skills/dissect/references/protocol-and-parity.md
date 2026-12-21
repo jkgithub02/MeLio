@@ -23,6 +23,19 @@ Record any discovered protocol gap in `FINDINGS.md` (`--rung R1-protocol-diff`) 
 python scripts/melio.py eval-hash compute --metric <metric_id> --config <eval_config.json> --lock
 ```
 
+### 1.1 "How the Baseline Does It" Fact Table (Before Blaming Architecture)
+Never assume an external baseline wins because of a richer encoder or bigger architecture without verifying its actual method section and released code. Fill every row with an explicit paper section or `file:line` citation:
+
+| Method Axis | Baseline Implementation (Paper Section / `file:line`) | Current Implementation | Verified Difference? |
+|---|---|---|---|
+| **Content / primary input** | | | |
+| **Conditioning / style / context input** | | | |
+| **Output-side losses & weights** | | | |
+| **Layout / alignment / spatial structure** | | | |
+| **Training data & filtering** | | | |
+
+If a suspected architectural advantage turns out to be identical in the baseline (e.g., both use the same compressed encoder), log that immediately in `FINDINGS.md` and redirect investigation to losses, data, or inference.
+
 ## 2. Train / Eval Input Parity Test (`R5-train-eval-parity`)
 
 Silent train/eval skew is one of the highest-frequency root causes in empirical ML. Run a deterministic 5-sample parity script that feeds the **exact same raw items** through both the training input builder and the inference/eval input builder, and asserts equivalence on:
@@ -30,6 +43,9 @@ Silent train/eval skew is one of the highest-frequency root causes in empirical 
 2. **Shape, dtype, channel layout, and value range** (`min`, `max`, `mean`, `std`).
 3. **Mask polarity and padding side** (left-pad vs right-pad in batched generation; boolean `True=keep` vs `True=mask`).
 4. **Model mode and wrappers** (`model.eval()`, EMA weights loaded vs raw weights, LoRA merged vs unmerged, KV-cache parity vs uncached forward).
+5. **Spatial / positional placement parity:** Global summary stats miss *where* content sits in the frame or sequence. Compare training targets vs. inference canvases/windows on:
+   - *Vision / 2D:* outer margins, content/ink start and end coordinates (e.g., x-offset of first foreground pixel), bounding-box centroid, and line-height / aspect-ratio distributions.
+   - *Text / Sequences / Audio:* prefix/BOS offset, left vs. right padding alignment, turn-boundary indices, and sliding-window start/end alignment.
 
 Log the parity result on disk (`logs/parity_check.json`) and record it with `--rung R5-train-eval-parity`. If any assertion fails, fix the shared transform utility so train and eval call one source of truth—never maintain two separate copies of preprocessing code.
 

@@ -64,14 +64,15 @@ Run cheap, minutes-long controls **before** touching hyperparameters or retraini
 - **Control C (`C-identity-roundtrip`):** Round-trip encode -> decode (VAE, tokenizer, serializer, crop/resize) on ground truth and measure reconstruction error.
 - **Control D (`C-parity`):** Run identical raw samples through train and eval preprocessing paths and assert exact tensor/token parity.
 - **Control E (`C-replay-diff`):** Compare git diff and full resolved config against the last known-good run.
+- **Control F (`C-loss-audit`):** Audit every loss term's target tensor/module (input/encoder vs. output) and weighted share of total loss over training logs before blaming architecture.
 
 **For Metric / Quality Gaps — Cheap-First Rungs 0–8** (see `references/protocol-and-parity.md` & `references/metric-sensitivity.md`):
 - **`R0-baseline-repro`:** Reproduce the external/reference baseline on your exact evaluator.
-- **`R1-protocol-diff`:** Diff every protocol knob (split, crop/tokenization, resolution/context, sampler/decoding, guidance/temp, steps, metric version).
+- **`R1-protocol-diff`:** Diff every protocol knob (split, crop/tokenization, resolution/context, sampler/decoding, guidance/temp, steps, metric version) and fill the cited "How the Baseline Does It" fact table before blaming architecture.
 - **`R2-metric-sensitivity`:** Perturb one known attribute on clean samples to verify the metric measures what you think it measures.
 - **`R3-floor-ceiling`:** Measure floor (random/unconditioned) and ceiling (GT/oracle) under the exact `eval_hash`.
 - **`R4-stage-stats`:** Compare intermediate activation/output statistics between baseline and candidate across all stages.
-- **`R5-train-eval-parity`:** Verify identical preprocessing, normalization, padding, and masking between training and inference.
+- **`R5-train-eval-parity`:** Verify identical preprocessing, normalization, padding, masking, **and spatial/positional placement** (margins, content start/end offsets, scale/position distributions) between training and inference.
 - **`R6-inference-sweep`:** Bounded `dev`-only inference/decoding sweep (CFG, steps, temperature, top-p, threshold) before retraining anything.
 - **`R7-oracle-sub`:** **Oracle substitution**—swap ground truth into one module at a time (e.g., GT retriever, GT encoder/latent, GT mask, GT router) to measure exact bottleneck ownership.
 - **`R8-error-repr`:** Categorize 20–100 `dev` failures into an error-analysis ceiling table and inspect representation/embedding geometry.

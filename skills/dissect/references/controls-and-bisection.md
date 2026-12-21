@@ -47,6 +47,18 @@ Run a fixed deterministic micro-batch (`1–8` samples, fixed seed) through ever
 - Diff both `git diff` and the fully resolved runtime config (including env vars, defaults, and library versions).
 - **If behavior diverges under identical inputs:** Bisect the config or commit diff one change at a time until the first diverging change is isolated.
 
+### Control F: Objective / Loss-Share Audit (`C-loss-audit`)
+Before blaming or redesigning the model architecture when a target property (style, fidelity, grounding, calibration) is strong inside an encoder/probe yet weak in the actual model output, inspect training logs (`log.csv`, TensorBoard/W&B scalars) and fill this table:
+
+| Loss Term | Tensor / Module Acted On (Input/Encoder vs. Output) | Raw Value (Early -> Late) | Weight | Weighted Share of Total Loss (%) | Output Grad Verified? |
+|---|---|---|---|---|---|
+| `<loss_main>` | Output / generator / decoder | | | | |
+| `<loss_aux>` | Encoder / discriminator / critic | | | | |
+
+- **Pass criterion:** The loss terms responsible for the target capability act directly on the **output** (not only on an upstream encoder) and carry a meaningful weighted share of the total gradient throughout training.
+- **Classic failure signature:** Auxiliary or encoder-side losses drop near zero early (solved locally) while the output-side loss receives ~1% of the weighted signal?producing high encoder probe accuracy alongside weak generated outputs.
+- **Cost:** Minutes (read existing logs + one backward grad-norm check). Always run before any architectural change.
+
 ### Rung 7: Oracle Ground-Truth Substitution (`R7-oracle-sub`)
 In multi-stage pipelines (retriever + reader, planner + executor, style encoder + generator, detector + tracker):
 - Swap **ground truth** into one upstream module at a time while keeping downstream modules fixed.
